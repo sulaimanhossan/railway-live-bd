@@ -70,6 +70,14 @@ html[data-theme="light"] .home-brand{color:#16222b}
 .home-net{padding:8px 12px;color:#8fd6a8;font-size:13px}
 .running-pill{position:relative;margin-top:16px;display:inline-flex;align-items:center;gap:10px;background:#2b2e31;color:#e8efee;border:0;border-radius:999px;padding:7px 20px 7px 8px;font-size:17px;cursor:pointer}
 .pill-star{width:34px;height:34px;border-radius:50%;background:#b9ddd6;color:#17302b;display:inline-flex;align-items:center;justify-content:center;font-size:17px}
+.train-hero{position:relative;margin:-18px 0 14px;border-radius:26px;overflow:hidden;box-shadow:0 22px 48px #000a,inset 0 0 0 1px #ffffff22;z-index:1}
+.train-hero img{display:block;width:100%;aspect-ratio:16/8.2;object-fit:cover;object-position:center 58%}
+.train-hero::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#07131f14 42%,#07131fb8 88%,#07131fe0)}
+.train-hero figcaption{position:absolute;left:18px;right:18px;bottom:14px;z-index:1;display:flex;flex-direction:column;gap:1px;color:#fff;text-shadow:0 2px 12px #000c}
+.train-hero-title{font-size:20px;font-weight:800;line-height:1.25}
+.train-hero-sub{font-size:13.5px;color:#cfe8e1}
+html[data-theme="light"] .train-hero{box-shadow:0 18px 40px #7a5a1e30,inset 0 0 0 1px #a87b2a33}
+@media(max-width:420px){.train-hero img{aspect-ratio:16/9.4}.train-hero-title{font-size:18px}}
 .home-panel{background:var(--panel);border-radius:30px;padding:16px 14px 20px;margin-top:-6px;position:relative;z-index:2}
 .home-tabs{display:flex;background:var(--panel2);border-radius:20px;padding:6px;gap:4px}
 .home-tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;background:none;border:0;color:var(--dim);font-size:17px;white-space:nowrap;padding:14px 4px;border-radius:16px;cursor:pointer}
