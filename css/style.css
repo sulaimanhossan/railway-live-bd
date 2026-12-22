@@ -162,3 +162,69 @@ input,select{transition:border-color .18s,box-shadow .18s}input:focus,select:foc
 .ac-list:empty{display:none}
 #toast{opacity:0;pointer-events:none;visibility:hidden}
 #toast.show{opacity:1;visibility:visible}
+
+/* ===== Train timeline + satellite map (owner screenshots) ===== */
+.train-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.back-btn{flex:none;width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#2d3339,#1d2126);border:1px solid #ffffff1c;color:#cfe8e1;font-size:22px;box-shadow:0 10px 24px #0007}
+.train-head h1{margin:0;font-size:26px;line-height:1.2}
+.train-head .route-line{color:var(--muted);font-size:16px}
+.train-head .route-line b{color:var(--text)}
+.no-pill{display:inline-block;background:#3a4148;color:#e8f2f0;border-radius:999px;padding:1px 12px;font-weight:700}
+html[data-theme="light"] .back-btn{background:linear-gradient(145deg,#fff,#e6efe9);color:#175e54;border-color:#a87b2a33}
+.ontrain-panel{display:flex;align-items:stretch;gap:0;background:linear-gradient(165deg,#20252a,#15191e);border:1px solid #ffffff16;border-radius:22px;padding:16px;margin-bottom:14px;box-shadow:inset 0 1px 0 #ffffff14,0 18px 40px #0008}
+html[data-theme="light"] .ontrain-panel{background:linear-gradient(165deg,#fff,#eef5f1);border-color:#a87b2a33}
+.ontrain-panel .engine{flex:1;padding-right:14px;border-right:1px solid #ffffff1f}
+html[data-theme="light"] .ontrain-panel .engine{border-right-color:#a87b2a2b}
+.ontrain-panel .engine label{font-size:15px;color:var(--muted);margin-bottom:6px}
+.engine-row{display:flex;gap:8px;align-items:center}
+.engine-row input{flex:1;min-width:0;padding:9px 12px;border-radius:999px;border:1.5px dashed #b9ddd677;background:transparent;color:var(--text);font-size:16px}
+.engine-row button{flex:none;border:0;border-radius:999px;padding:9px 14px;background:#b9ddd62b;color:var(--mint);cursor:pointer;font-weight:700}
+.ontrain-panel .toggle-side{flex:1.2;display:flex;align-items:center;gap:12px;padding-left:16px}
+.ontrain-panel .toggle-side .lbl{font-size:18px;font-weight:700;flex:1}
+.switch{position:relative;flex:none;width:62px;height:36px;border-radius:999px;border:1px solid #ffffff2b;background:#3a4148;cursor:pointer;transition:background .22s;padding:0}
+.switch i{position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#9fb3ad;transition:transform .22s,background .22s}
+.switch[aria-checked="true"]{background:#2e7d6b}
+.switch[aria-checked="true"] i{transform:translateX(26px);background:#eafff8}
+.gps-state{font-size:13px;color:var(--muted);margin:10px 2px 0}
+.tl-head,.tl-row{display:grid;grid-template-columns:44px 1fr 74px 74px;gap:8px;align-items:start}
+.tl-head{color:var(--muted);font-size:15px;padding:6px 0 10px}
+.tl-head .c{text-align:right}
+.tl-wrap{position:relative}
+.tl-line{position:absolute;left:21px;top:14px;bottom:14px;width:5px;border-radius:99px;background:#3a4148;overflow:hidden}
+.tl-line i{display:block;width:100%;background:linear-gradient(180deg,#b9ddd6,#7fb8a9);border-radius:99px}
+.tl-row{position:relative;padding:14px 0}
+.tl-dot{justify-self:center;margin-top:7px;width:13px;height:13px;border-radius:50%;background:#e8f2f0;border:2px solid #15191e;z-index:1}
+.tl-row.passed .tl-dot{background:#b9ddd6}
+.tl-row.current .tl-dot{width:40px;height:40px;margin-top:-4px;background:linear-gradient(145deg,#cfe9e1,#9fcabd);display:flex;align-items:center;justify-content:center;color:#14302a;font-size:19px;box-shadow:0 8px 20px #0009}
+.tl-name{font-size:21px;font-weight:700;line-height:1.25}
+.tl-sub{color:var(--muted);font-size:14.5px;margin-top:2px}
+.tl-time{text-align:right;font-size:18px;line-height:1.35}
+.tl-time .dim{color:var(--muted)}
+.tl-time .delay{color:#f87171;font-weight:700}
+.eta-chip{display:inline-block;margin-top:8px;background:#1d3a5f;color:#bcd8ff;border-radius:999px;padding:5px 14px;font-size:15px;font-weight:700}
+html[data-theme="light"] .eta-chip{background:#dcebfb;color:#174a7c}
+.tl-note{color:var(--muted);font-size:14.5px;padding:2px 0 2px 52px}
+.map-shell{position:relative;border-radius:22px;overflow:hidden;border:1px solid var(--border);box-shadow:var(--shadow)}
+.map-shell .leaflet-container{height:100%;width:100%;font-family:'Hind Siliguri',system-ui,sans-serif}
+#map{height:560px}
+.train-map{height:420px}
+.map-controls{position:absolute;right:12px;top:12px;z-index:900;display:flex;flex-direction:column;gap:10px}
+.map-ctl{border:1px solid #ffffff2b;background:#14181cd9;color:#e8f2f0;border-radius:16px;padding:10px 12px;cursor:pointer;font-size:14px;font-weight:700;backdrop-filter:blur(6px);box-shadow:0 10px 24px #0008}
+.map-ctl.active{background:#b9ddd6;color:#14201e}
+.follow-btn{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;z-index:900;border:0;background:linear-gradient(135deg,#d3eee7,#a9d8cd);color:#14201e;border-radius:999px;padding:13px 24px;font-size:17px;font-weight:700;cursor:pointer;box-shadow:0 14px 30px #0009;white-space:nowrap}
+.train-chip-wrap{background:none;border:0}
+.train-chip{display:inline-block;transform:translateX(-50%);background:#14181ce8;color:#f2f6fa;border:1px solid #ffffff2b;border-radius:999px;padding:6px 14px;font-size:14.5px;font-weight:700;white-space:nowrap;box-shadow:0 8px 20px #0009}
+.train-chip b{color:#b9ddd6}
+.train-chip.user{background:#3d2f10e8;border-color:#e8c47688}
+.map-card{margin-top:14px;background:linear-gradient(165deg,#20252a,#15191e);border:1px solid #ffffff16;border-radius:24px;padding:18px;box-shadow:inset 0 1px 0 #ffffff14,0 20px 44px #0009}
+html[data-theme="light"] .map-card{background:linear-gradient(165deg,#fff,#eef5f1);border-color:#a87b2a33}
+.map-card .next{font-size:17px;color:var(--muted)}
+.map-card .next b{color:var(--text);font-size:26px}
+.map-card .speed{float:right;text-align:center;background:#ffffff10;border-radius:18px;padding:8px 18px}
+.map-card .speed b{font-size:30px;display:block;line-height:1.1}
+.map-card .delay-line{color:#f87171;font-weight:700;font-size:18px;margin-top:6px}
+.map-card .delay-line .ok{color:#34d399}
+.map-card .actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.map-card .actions a,.map-card .actions button{text-align:center;background:#ffffff10;border:1px solid #ffffff1c;color:var(--text);border-radius:16px;padding:15px;font-size:18px;font-weight:700;cursor:pointer}
+.map-shell.chips-hidden .train-chip{font-size:0;padding:5px;border-radius:50%}
+.map-shell.chips-hidden .train-chip b{display:none}
