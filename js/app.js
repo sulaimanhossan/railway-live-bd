@@ -32,6 +32,26 @@ function statusOf(tr, now) {
   }
   return { running: false, progress: 0, status: isOffOn(tr, now) ? 'OFF' : 'SCHEDULED' };
 }
+
+// straight-line distance between known station coordinates (labelled approx)
+function distKm(a, b) {
+  if (!a || !b) return null;
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const dLa = rad(b.lat - a.lat), dLo = rad(b.lng - a.lng);
+  const h = Math.sin(dLa/2)**2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLo/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const clockText = date => num(String(date.getHours()).padStart(2,'0') + ':' + String(date.getMinutes()).padStart(2,'0'));
+function trainPos(tr, st) {
+  const a = byStation[tr.from_], b = byStation[tr.to];
+  if (!a || !b || !st.running) return null;
+  return { lat: a.lat + (b.lat - a.lat) * st.progress, lng: a.lng + (b.lng - a.lng) * st.progress };
+}
+let gpsWatchId = null, gpsWatchTrain = null;
+function stopGpsWatch() {
+  if (gpsWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatchId);
+  gpsWatchId = null; gpsWatchTrain = null;
+}
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 3200); }
 
 function trainCard(tr) {
@@ -133,6 +153,11 @@ function homePage() {
     </div>
     <button id="runningPill" class="running-pill" type="button"><span class="pill-star">★</span> ${bn ? 'চলমান ট্রেন দেখতে ট্যাপ করুন' : 'Tap to see running trains'}</button>
   </header>
+
+  <figure class="train-hero">
+    <img src="assets/train-hero.webp" alt="${bn ? 'রাতে নদীর সেতুর ওপর দিয়ে যাওয়া সবুজ-লাল বাংলাদেশি ট্রেন' : 'Green and red Bangladeshi train crossing a river bridge at night'}" loading="eager" decoding="async">
+    <figcaption><span class="train-hero-title">${bn ? 'বাংলাদেশের ট্রেন, এক নজরে' : 'Bangladesh trains at a glance'}</span><span class="train-hero-sub">${bn ? 'সময়সূচি · লাইভ অবস্থা · রুট পরিকল্পনা' : 'Schedules · Live status · Route planning'}</span></figcaption>
+  </figure>
 
   <section class="home-panel">
     <div class="home-tabs" role="tablist">
@@ -378,56 +403,159 @@ function trainsPage() {
 function trainPage(no) {
   const tr = TRAINS.find(x => x.no === +no);
   if (!tr) { $('#app').innerHTML = `<div class="error">🚫 ${t().noResult}</div>`; return; }
+  const bn = lang === 'bn';
   const st = statusOf(tr), pair = TRAINS.find(x => x.nameEn === tr.nameEn && x.no !== tr.no);
+  const a = byStation[tr.from_], b = byStation[tr.to];
+  const km = distKm(a, b);
   const reports = Store.gpsReports().filter(r => r.trainNo === tr.no);
+  const lastUser = reports[0] || null;
+  const engine = Store.get('engine_' + tr.no, '');
+  const etaDate = st.running ? new Date(Date.now() + st.etaMins * 60000) : null;
+  const today = new Date();
+  const dateLine = bn
+    ? '📅 ' + ['রবি','সোম','মঙ্গল','বুধ','বৃহস্পতি','শুক্র','শনি'][today.getDay()] + ', ' + num(today.getDate()) + ' ' + ['জানু.','ফেব্রু.','মার্চ','এপ্রি.','মে','জুন','জুলাই','আগ.','সেপ্টে.','অক্টো.','নভে.','ডিসে.'][today.getMonth()]
+    : '📅 ' + today.toDateString();
+  const pct = st.running ? Math.round(st.progress * 100) : 0;
   $('#app').innerHTML = `
-  <article class="card"><div class="row"><h1 style="margin:0">${num(tr.no)} · ${esc(nameOf(tr))}</h1><span class="spacer"></span>
-    <button class="fav-btn" data-fav="${tr.no}">${Store.isFav(tr.no) ? '⭐' : '☆'}</button></div>
-    <p class="muted">${esc(tr.nameEn)} · ${esc(tr.nameBn)} · ${lang === 'bn' ? 'আন্তঃনগর' : 'Intercity'}</p>
-    <div class="times"><span>🕐 ${timeText(tr.dep)}<br><small>${esc(stName(tr.from_))}</small></span>
-    <span class="muted">${durText(duration(tr))} ➜</span>
-    <span>🏁 ${timeText(tr.arr)}<br><small>${esc(stName(tr.to))}</small></span></div>
-    <p>${esc(offText(tr))} · ${st.running
-      ? `<span class="badge scheduled">● ${t().running} · SCHEDULED</span> ${t().eta}: ${durText(st.etaMins)} (${t().scheduled})`
-      : `<span class="badge unavailable">${t().notRunning} · ${t().etaNa}</span>`}</p>
-    ${st.running ? `<div class="bar"><i style="width:${Math.round(st.progress * 100)}%"></i></div><p class="small muted">${t().progress}: ${num(Math.round(st.progress * 100))}%</p>` : ''}
-    <div class="row"><button class="btn ghost" id="shareBtn">🔗 ${t().share}</button>
+  <div class="train-head">
+    <a class="back-btn" href="#/trains" aria-label="${bn ? 'ফিরে যান' : 'Back'}">←</a>
+    <div><h1>${esc(nameOf(tr))} <span class="no-pill">${num(tr.no)}</span>
+      <button class="fav-btn" data-fav="${tr.no}" aria-label="${t().favourite}">${Store.isFav(tr.no) ? '⭐' : '☆'}</button></h1>
+    <div class="route-line">${esc(stName(tr.from_))} → <b>${esc(stName(tr.to))}</b> · ${esc(offText(tr))}</div></div>
+  </div>
+
+  <section class="ontrain-panel" aria-label="${bn ? 'আমি এই ট্রেনে আছি' : 'I am on this train'}">
+    <div class="engine">
+      <label for="engineIn">${bn ? 'ইঞ্জিন নম্বর' : 'Engine number'}</label>
+      <div class="engine-row"><input id="engineIn" value="${esc(engine)}" placeholder="${bn ? 'জানান +' : 'Report +'}" autocomplete="off">
+      <button type="button" id="engineSave">${bn ? 'সেভ' : 'Save'}</button></div>
+    </div>
+    <div class="toggle-side">
+      <span class="lbl">${bn ? 'আমি এই ট্রেনে আছি' : 'I am on this train'}</span>
+      <button type="button" id="onTrainToggle" class="switch" role="switch" aria-checked="false" aria-label="${bn ? 'আমি এই ট্রেনে আছি' : 'I am on this train'}"><i></i></button>
+    </div>
+  </section>
+  <p class="gps-state" id="gpsState">${lastUser
+    ? `<span class="badge user">USER REPORTED</span> ${bn ? 'শেষ অবস্থান' : 'Last position'}: ${num(lastUser.lat.toFixed(4))}, ${num(lastUser.lng.toFixed(4))} · ${new Date(lastUser.ts).toLocaleString()}`
+    : (bn ? 'টগল চালু করলে আপনার অনুমতি নিয়ে অবস্থান «যাত্রীর রিপোর্ট» হিসেবে ম্যাপে দেখাবে (শুধু এই ডিভাইসে)।' : 'Turn the toggle on to share your position as USER REPORTED on the map (this device only).')}</p>
+
+  <div class="tl-head"><span></span><span>${dateLine} <span class="badge scheduled">SCHEDULED</span></span>
+    <span class="c">${bn ? 'আগমন' : 'Arrival'}</span><span class="c">${bn ? 'প্রস্থান' : 'Departure'}</span></div>
+  <section class="tl-wrap" aria-label="${bn ? 'স্টেশন টাইমলাইন' : 'Station timeline'}">
+    <div class="tl-line"><i style="height:${st.running ? pct : 0}%"></i></div>
+    <div class="tl-row ${st.running ? 'passed' : ''}">
+      <span class="tl-dot"></span>
+      <div><div class="tl-name">${esc(stName(tr.from_))}</div>
+        <div class="tl-sub">${a ? esc(a.code) : ''}${km ? ' · ' + num(0) + (bn ? ' কিমি' : ' km') : ''}</div></div>
+      <div class="tl-time"><span class="dim">--:--</span></div>
+      <div class="tl-time">${timeText(tr.dep)}</div>
+    </div>
+    <div class="tl-row ${st.running ? 'current' : ''}">
+      <span class="tl-dot">${st.running ? '🚆' : ''}</span>
+      <div><div class="tl-name">${st.running
+          ? (bn ? 'ট্রেন চলছে' : 'Train en route') + ' · ' + num(pct) + '%'
+          : (bn ? 'এখন চলছে না' : 'Not running now')}</div>
+        <div class="tl-sub">${bn ? 'মাঝের স্টেশনের নাম/সময়/প্ল্যাটফর্ম এই ডাটায় নেই — বানানো হয়নি।' : 'Intermediate stations, times and platforms are not in this dataset — not fabricated.'}</div>
+        ${st.running && etaDate ? `<span class="eta-chip">🕐 ${bn ? 'ইটিএ' : 'ETA'}: ${clockText(etaDate)} (${durText(st.etaMins)})</span>` : ''}
+      </div>
+      <div class="tl-time"><span class="dim">--:--</span></div>
+      <div class="tl-time"><span class="dim">--:--</span></div>
+    </div>
+    <div class="tl-row">
+      <span class="tl-dot"></span>
+      <div><div class="tl-name">${esc(stName(tr.to))}</div>
+        <div class="tl-sub">${b ? esc(b.code) : ''}${km ? ' · ≈' + num(Math.round(km)) + (bn ? ' কিমি (সরলরেখা)' : ' km (straight line)') : ''}</div>
+        ${st.running && etaDate ? `<span class="eta-chip">🕐 ${bn ? 'ইটিএ' : 'ETA'}: ${clockText(etaDate)} (${t().scheduled})</span>` : ''}
+      </div>
+      <div class="tl-time">${timeText(tr.arr)}</div>
+      <div class="tl-time"><span class="dim">--:--</span></div>
+    </div>
+  </section>
+  <p class="tl-note">${bn
+    ? 'বিলম্বের আসল তথ্য এই ডাটায় নেই, তাই বিলম্ব «—»। অবস্থান সময়সূচি-ভিত্তিক (SCHEDULED) — যাচাইকৃত লাইভ GPS নয়।'
+    : 'Real delay data is not in this dataset, so delay is shown as “—”. Position is schedule-based (SCHEDULED), not verified live GPS.'}
+    ${bn ? 'বিলম্ব' : 'Delay'}: <b>—</b></p>
+
+  <div class="row" style="margin:14px 0">
+    <button class="btn ghost" id="shareBtn">🔗 ${t().share}</button>
     <button class="btn ghost" id="remindBtn">⏰ ${t().remind}</button>
-    ${pair ? `<a class="btn ghost" href="#/train/${pair.no}">↩ ${num(pair.no)} ${esc(nameOf(pair))}</a>` : ''}</div>
-  </article>
-  <h2>🗺️ ${lang === 'bn' ? 'রুট' : 'Route'}</h2>
-  <div class="card"><div class="timeline">
-    <div class="stop"><b>${esc(stName(tr.from_))}</b> — ${lang === 'bn' ? 'ছাড়বে' : 'Departs'} ${timeText(tr.dep)}</div>
-    <div class="stop muted">${lang === 'bn' ? 'মাঝের স্টেশনের সময় এই ডাটায় নেই — বানানো হয়নি।' : 'Intermediate stop times are not in this dataset — not fabricated.'}</div>
-    <div class="stop"><b>${esc(stName(tr.to))}</b> — ${lang === 'bn' ? 'পৌঁছাবে' : 'Arrives'} ${timeText(tr.arr)}</div>
-  </div><div id="routeMap" style="height:340px;border-radius:16px;margin-top:12px"></div>
-  <p class="small muted">${t().mapNote}</p></div>
-  <h2>📍 GPS</h2><div class="card"><p class="muted">${t().gpsNote}</p>
-    <button class="btn" id="gpsBtn">📡 ${t().gpsReport}</button>
-    <div id="gpsList">${reports.map(r => `<p><span class="badge user">USER REPORTED</span> ${num(r.lat.toFixed(4))}, ${num(r.lng.toFixed(4))} · ${new Date(r.ts).toLocaleString()}</p>`).join('')}</div>
-  </div>`;
+    ${pair ? `<a class="btn ghost" href="#/train/${pair.no}">↩ ${num(pair.no)} ${esc(nameOf(pair))}</a>` : ''}
+  </div>
+
+  <h2>🛰️ ${bn ? 'স্যাটেলাইট ম্যাপ' : 'Satellite Map'}</h2>
+  <div class="map-shell train-map" id="trainMapShell">
+    <div id="routeMap" style="height:100%"></div>
+    <div class="map-controls">
+      <button type="button" class="map-ctl active" id="layerSat">🛰️ ${bn ? 'স্যাটেলাইট' : 'Satellite'}</button>
+      <button type="button" class="map-ctl" id="layerStreet">🗺️ ${bn ? 'মানচিত্র' : 'Map'}</button>
+    </div>
+    <button type="button" class="follow-btn" id="followBtn">◎ ${bn ? 'ট্রেনের সাথে চলুন' : 'Follow train'}</button>
+  </div>
+  <p class="small muted">${t().mapNote}</p>`;
+
   bindFavs($('#app'));
+  const mapApi = RailMap.trainMap($('#routeMap'), a, b, {
+    label: `${esc(nameOf(tr))} <b>${num(tr.no)}</b>`,
+    userLabel: `${bn ? 'আমি' : 'Me'} · USER REPORTED`,
+    running: st.running, progress: st.progress, userPos: lastUser
+  });
+  const satBtn = $('#layerSat'), streetBtn = $('#layerStreet');
+  const setLayer = name => {
+    if (!mapApi) { toast(bn ? '🗺️ ম্যাপ লোড হয়নি — ইন্টারনেট থাকলে স্যাটেলাইট ম্যাপ আসবে।' : '🗺️ Map not loaded — satellite map needs internet.'); return; }
+    mapApi.setLayer(name);
+    satBtn.classList.toggle('active', name === 'satellite');
+    streetBtn.classList.toggle('active', name === 'street');
+  };
+  satBtn.onclick = () => setLayer('satellite');
+  streetBtn.onclick = () => setLayer('street');
+  $('#followBtn').onclick = () => {
+    if (!mapApi) { toast(bn ? '🗺️ ম্যাপ লোড হয়নি।' : '🗺️ Map not loaded.'); return; }
+    if (!mapApi.follow()) toast(bn ? '🚆 ট্রেন এখন চলছে না — পুরো রুট দেখানো হলো।' : '🚆 Train is not running — showing the full route.');
+  };
+  $('#engineSave').onclick = () => {
+    const v = $('#engineIn').value.trim();
+    Store.set('engine_' + tr.no, v);
+    toast(v ? '✅ ' + (bn ? 'ইঞ্জিন নম্বর এই ডিভাইসে সেভ হয়েছে' : 'Engine number saved on this device') : '🗑');
+  };
+  const toggle = $('#onTrainToggle'), gpsState = $('#gpsState');
+  const setToggle = on => toggle.setAttribute('aria-checked', on ? 'true' : 'false');
+  if (gpsWatchTrain === tr.no && gpsWatchId !== null) setToggle(true);
+  toggle.onclick = () => {
+    const on = toggle.getAttribute('aria-checked') !== 'true';
+    if (!on) {
+      stopGpsWatch(); setToggle(false);
+      if (mapApi) mapApi.setUser(null);
+      gpsState.textContent = bn ? 'অবস্থান জানানো বন্ধ করা হয়েছে।' : 'Position sharing stopped.';
+      toast('⏹ ' + (bn ? 'বন্ধ' : 'Stopped'));
+      return;
+    }
+    if (!navigator.geolocation) { toast('📍 ' + t().unavailable); return; }
+    gpsState.textContent = bn ? '📡 অবস্থান নেওয়া হচ্ছে…' : '📡 Getting your position…';
+    stopGpsWatch();
+    gpsWatchTrain = tr.no;
+    gpsWatchId = navigator.geolocation.watchPosition(pos => {
+      const r = { trainNo: tr.no, lat: pos.coords.latitude, lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy, speed: pos.coords.speed, ts: Date.now(), status: 'USER_REPORTED' };
+      Store.addGps(r); setToggle(true);
+      if (mapApi) mapApi.setUser(r);
+      gpsState.innerHTML = `<span class="badge user">USER REPORTED</span> ${num(r.lat.toFixed(4))}, ${num(r.lng.toFixed(4))} · ${new Date(r.ts).toLocaleTimeString()}`;
+    }, () => {
+      stopGpsWatch(); setToggle(false);
+      gpsState.textContent = bn ? '📍 অবস্থানের অনুমতি পাওয়া যায়নি — টগল বন্ধ আছে।' : '📍 Location permission denied — toggle is off.';
+      toast('📍 ' + (bn ? 'অনুমতি পাওয়া যায়নি' : 'Permission denied'));
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
+  };
   $('#shareBtn').onclick = () => shareLink(`${tr.no} ${nameOf(tr)}`);
   $('#remindBtn').onclick = async () => {
     if (!('Notification' in window)) return toast('🔕 ' + t().unavailable);
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') return toast('🔕 ' + (lang === 'bn' ? 'নোটিফিকেশনের অনুমতি পাওয়া যায়নি।' : 'Notification permission denied.'));
+    if (perm !== 'granted') return toast('🔕 ' + (bn ? 'নোটিফিকেশনের অনুমতি পাওয়া যায়নি।' : 'Notification permission denied.'));
     const now = new Date(); let dep = new Date(now); dep.setHours(...tr.dep.split(':').map(Number), 0, 0);
     if (dep < now) dep.setDate(dep.getDate() + 1);
     const ms = dep - now - 30 * 60000;
-    if (ms > 0 && ms < 86400000) { setTimeout(() => new Notification('🚆 ' + nameOf(tr), { body: stName(tr.from_) + ' ' + tr.dep }), ms); toast('⏰ ' + (lang === 'bn' ? '৩০ মিনিট আগে মনে করিয়ে দেওয়া হবে (অ্যাপ খোলা থাকলে)।' : 'Reminder set for 30 min before departure (while app stays open).')); }
+    if (ms > 0 && ms < 86400000) { setTimeout(() => new Notification('🚆 ' + nameOf(tr), { body: stName(tr.from_) + ' ' + tr.dep }), ms); toast('⏰ ' + (bn ? '৩০ মিনিট আগে মনে করিয়ে দেওয়া হবে (অ্যাপ খোলা থাকলে)।' : 'Reminder set for 30 min before departure (while app stays open).')); }
     else toast('⏰ ' + t().etaNa);
   };
-  $('#gpsBtn').onclick = () => {
-    if (!navigator.geolocation) return toast('📍 ' + t().unavailable);
-    toast('📡 …');
-    navigator.geolocation.getCurrentPosition(pos => {
-      const r = { trainNo: tr.no, lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, ts: Date.now(), status: 'USER_REPORTED' };
-      Store.addGps(r); toast('✅ USER REPORTED'); trainPage(no);
-    }, () => toast('📍 ' + (lang === 'bn' ? 'অবস্থানের অনুমতি পাওয়া যায়নি।' : 'Location permission denied.')),
-    { enableHighAccuracy: true, timeout: 15000 });
-  };
-  RailMap.route($('#routeMap'), byStation[tr.from_], byStation[tr.to], `${tr.no} ${nameOf(tr)}`);
 }
 
 function stationsPage() {
@@ -468,13 +596,69 @@ function stationPage(name) {
 }
 
 function mapPage() {
-  $('#app').innerHTML = `<h1>🗺️ ${t().map}</h1><p class="muted">${t().mapNote}</p>
-    <p><span class="badge live">LIVE</span> ${lang === 'bn' ? 'যাচাইকৃত GPS (এখনো সংযুক্ত নয়)' : 'Verified GPS (not connected yet)'} ·
-    <span class="badge user">USER REPORTED</span> ${lang === 'bn' ? 'যাত্রীর রিপোর্ট' : 'Passenger report'} ·
+  const bn = lang === 'bn';
+  const running = TRAINS.filter(tr => statusOf(tr).running)
+    .sort((x, y) => statusOf(y).progress - statusOf(x).progress);
+  $('#app').innerHTML = `<h1>🛰️ ${bn ? 'লাইভ ম্যাপ' : 'Live Map'}</h1><p class="muted">${t().mapNote}</p>
+    <p><span class="badge live">LIVE</span> ${bn ? 'যাচাইকৃত GPS (এখনো সংযুক্ত নয়)' : 'Verified GPS (not connected yet)'} ·
+    <span class="badge user">USER REPORTED</span> ${bn ? 'যাত্রীর রিপোর্ট' : 'Passenger report'} ·
     <span class="badge scheduled">SCHEDULED</span> ${t().scheduled} ·
     <span class="badge unavailable">UNAVAILABLE</span> ${t().unavailable}</p>
-    <div id="map"></div>`;
-  RailMap.init($('#map'), STATIONS, TRAINS, tr => statusOf(tr), t(), nameOf, stName);
+    <div class="map-shell" id="mapShell">
+      <div id="map"></div>
+      <div class="map-controls">
+        <button type="button" class="map-ctl active" id="layerSat">🛰️ ${bn ? 'স্যাটেলাইট' : 'Satellite'}</button>
+        <button type="button" class="map-ctl" id="layerStreet">🗺️ ${bn ? 'মানচিত্র' : 'Map'}</button>
+      </div>
+      <button type="button" class="follow-btn" id="followBtn">◎ ${bn ? 'ট্রেনের সাথে চলুন' : 'Follow train'}</button>
+    </div>
+    <div id="mapCard"></div>`;
+  let selected = running[0] || null;
+  const renderCard = () => {
+    const el = $('#mapCard');
+    if (!selected) {
+      el.innerHTML = `<div class="empty" style="margin-top:14px">${t().notRunning} · ${t().etaNa}</div>`;
+      return;
+    }
+    const tr = selected, st = statusOf(tr);
+    const a = byStation[tr.from_], b = byStation[tr.to], km = distKm(a, b);
+    const remainKm = (km && st.running) ? km * (1 - st.progress) : null;
+    const avgSpeed = (km && duration(tr)) ? Math.round(km / (duration(tr) / 60)) : null;
+    const etaDate = st.running ? new Date(Date.now() + st.etaMins * 60000) : null;
+    const user = Store.gpsReports().find(r => r.trainNo === tr.no);
+    el.innerHTML = `<section class="map-card" aria-label="${bn ? 'নির্বাচিত ট্রেন' : 'Selected train'}">
+      <div class="speed"><b>${avgSpeed ? num(avgSpeed) : '—'}</b><span class="muted small">${bn ? 'কি/ঘ (গড়)' : 'km/h (avg)'}</span></div>
+      <div class="next">${bn ? 'পরবর্তী' : 'Next'} <b>${esc(stName(tr.to))}</b>
+        ${remainKm !== null ? `(${num(Math.round(remainKm))} ${bn ? 'কিমি' : 'km'})` : ''}</div>
+      <div>${num(tr.no)} · ${esc(nameOf(tr))} · ${esc(stName(tr.from_))} → ${esc(stName(tr.to))}</div>
+      <div class="delay-line">${bn ? 'বিলম্ব' : 'Delay'}: — ·
+        ${user ? `<span class="ok">● USER REPORTED · ${new Date(user.ts).toLocaleTimeString()}</span>`
+               : `<span class="ok">● SCHEDULED · ${bn ? 'সময়সূচি অনুযায়ী' : 'schedule-based'}</span>`}</div>
+      ${st.running ? `<div class="bar" style="margin-top:12px"><i style="width:${Math.round(st.progress * 100)}%"></i></div>
+      <p class="small muted">${t().progress}: ${num(Math.round(st.progress * 100))}% · ${bn ? 'ইটিএ' : 'ETA'}: ${etaDate ? clockText(etaDate) : '—'} (${t().scheduled})</p>` : ''}
+      <div class="actions">
+        <a href="#/train/${tr.no}">🚆 ${t().details}</a>
+        <a href="#/reports">💬 ${bn ? 'চ্যাট / রিপোর্ট' : 'Chat / Reports'}</a>
+      </div></section>`;
+  };
+  renderCard();
+  const api = RailMap.init($('#map'), STATIONS, TRAINS, tr => statusOf(tr), t(), nameOf, stName, {
+    num, onSelect: tr => { selected = tr; renderCard(); }
+  });
+  const satBtn = $('#layerSat'), streetBtn = $('#layerStreet');
+  const setLayer = name => {
+    if (!api) { toast(bn ? '🗺️ ম্যাপ লোড হয়নি — ইন্টারনেট থাকলে স্যাটেলাইট ম্যাপ আসবে।' : '🗺️ Map not loaded — satellite map needs internet.'); return; }
+    api.setLayer(name);
+    satBtn.classList.toggle('active', name === 'satellite');
+    streetBtn.classList.toggle('active', name === 'street');
+  };
+  satBtn.onclick = () => setLayer('satellite');
+  streetBtn.onclick = () => setLayer('street');
+  $('#followBtn').onclick = () => {
+    if (!api) { toast(bn ? '🗺️ ম্যাপ লোড হয়নি।' : '🗺️ Map not loaded.'); return; }
+    if (!selected) { toast(bn ? '🚆 এখন কোনো ট্রেন চলছে না।' : '🚆 No train is running now.'); return; }
+    api.follow(selected);
+  };
 }
 
 function favouritesPage() {
